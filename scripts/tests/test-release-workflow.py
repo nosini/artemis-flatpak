@@ -354,12 +354,34 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertEqual(release["env"]["GH_TOKEN"], "${{ github.token }}")
         self.assertEqual(release["env"]["GH_REPO"], "${{ github.repository }}")
 
-    def test_auto_merge_does_not_dispatch_publication(self):
+    def test_auto_merge_releases_through_a_version_tag(self):
+        # The merge doesn't publish main directly; the release workflow tags
+        # it, so publication always comes from a version tag.
         workflow = yaml.safe_load((ROOT / ".github/workflows/update.yml").read_text())
         merge = next(step for step in workflow["jobs"]["check"]["steps"]
                      if step.get("name") == "Merge the update after a successful build")
         self.assertIn("gh pr merge", merge["run"])
-        self.assertNotIn("gh workflow run", merge["run"])
+        dispatches = re.findall(r"gh workflow run (\S+)", merge["run"])
+        self.assertEqual(dispatches, ["release-update.yml"])
+
+    def test_release_update_workflow(self):
+        workflow = yaml.safe_load(
+            (ROOT / ".github/workflows/release-update.yml").read_text())
+        triggers = workflow[True]
+        self.assertEqual(triggers["push"]["branches"], ["main"])
+        self.assertEqual(set(triggers["workflow_dispatch"]["inputs"]), {"pr"})
+        job = workflow["jobs"]["release"]
+        self.assertIn("vars.PUBLISH_FLATPAK == 'true'", job["if"])
+        self.assertIn("vars.RELEASE_UPDATES != 'false'", job["if"])
+        self.assertEqual(job["permissions"],
+                         {"contents": "write", "actions": "write", "pull-requests": "read"})
+        self.assertEqual(workflow["env"]["APP_ID"], WORKFLOW["env"]["APP_ID"])
+        step = job["steps"][-1]
+        self.assertEqual(step["run"], "bash scripts/release-update.sh")
+        self.assertEqual(step["env"]["PR"], "${{ inputs.pr }}")
+        self.assertEqual(step["env"]["COMMIT"],
+                         "${{ github.event_name == 'push' && github.sha || '' }}")
+
 
 
 if __name__ == "__main__":

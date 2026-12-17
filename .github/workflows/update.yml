@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       # Push the update branch, open its pull request, start its build and,
-      # with AUTO_MERGE_UPDATES, merge it.
+      # with AUTO_MERGE_UPDATES, merge it and start its release.
       contents: write
       pull-requests: write
       actions: write
@@ -68,4 +68,8 @@ jobs:
           done
           test -n "$run"
           gh run watch "$run" --exit-status --interval 60 > /dev/null
-          gh pr merge "$BRANCH" --squash --delete-branch --match-head-commit "$COMMIT"
+          pr=$(gh pr view "$BRANCH" --json number --jq .number)
+          gh pr merge "$pr" --squash --delete-branch --match-head-commit "$COMMIT"
+          # A merge made with GITHUB_TOKEN starts no push workflows, so start
+          # the release of the update directly.
+          gh workflow run release-update.yml -f pr="$pr"

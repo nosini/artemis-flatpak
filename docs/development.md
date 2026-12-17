@@ -19,6 +19,8 @@
   NuGet sources for a new release.
 - `scripts/update-upstream.sh`: turns the update checker's changes into a
   pull request.
+- `scripts/release-update.sh`: tags a merged update and starts its
+  publishing build.
 - `scripts/tests/`: tests for these scripts.
 - `scripts/builder-tools.sh`: fetches the pinned
   [flatpak-builder-tools](https://github.com/flatpak/flatpak-builder-tools).
@@ -280,8 +282,10 @@ Stable tags follow Artemis's four-part version, for example
 `v1.2026.0101.2`. A numeric suffix such as `v1.2026.0101.2-1` is a stable
 packaging revision of the same upstream version. Other suffixes, such as
 `v1.2026.0101.2-rc1`, produce prereleases without replacing the stable
-Flatpak repository. The workflow fails a stable tag whose version, without a
-numeric packaging suffix, isn't the newest release in the metainfo file. Tag
+Flatpak repository. `scripts/release-update.sh` uses the same pattern for
+merged updates (see [Updating](#updating)). The workflow fails a stable tag
+whose version, without a numeric packaging suffix, isn't the newest release
+in the metainfo file. Tag
 the packaging commit containing the intended pins and workflow; creating the
 GitHub Release manually is unnecessary:
 
@@ -408,16 +412,31 @@ commit (see [.NET dependencies](#net-dependencies)). It does this in Flathub's
 CI image, which can run the SDK in a privileged container. The workflow
 pushes the changes to the `update/upstream` branch, opens a pull request and
 starts the Flatpak build of that branch. Its result shows on the pull
-request. After merging, push a version tag at the merged commit to
-build and publish the update.
+request.
 
 The workflow needs **Allow GitHub Actions to create and approve pull
 requests** under **Settings → Actions → General**.
 
+Merging the pull request releases the update. With `PUBLISH_FLATPAK` set,
+`.github/workflows/release-update.yml` tags the merge commit and starts the
+publishing build of that tag, which publishes the repository and creates the
+GitHub Release like a pushed tag. The tag is `v` followed by the newest
+version in the metainfo file, such as `v1.2026.0101.2`. When that tag exists
+already, as after an update that only changed dependencies, the merge
+becomes the next packaging revision, such as `v1.2026.0101.2-1`. A version
+that wouldn't give a stable four-part tag fails the workflow without
+tagging; tag such a release by hand. To release a merged update again, for
+example after a failed build, run **Release update** manually with the pull
+request's number; it reuses a tag already on the merge commit. Set the
+variable `RELEASE_UPDATES` to `false` to tag updates by hand instead.
+
 To merge updates without review, set the variable `AUTO_MERGE_UPDATES` to
 `true`. The workflow then waits for the build and merges the pull request
-when the build and the installed-app checks pass. Push a version tag
-afterwards to ship it. A failed build leaves the pull request open.
+when the build and the installed-app checks pass. A merge made by a workflow
+doesn't start other workflows, so the update workflow starts **Release
+update** itself. With publishing enabled, upstream releases are then
+published without anyone reviewing them. A failed build leaves the pull
+request open.
 
 Changes pushed to `update/upstream` by anyone but the workflow are kept:
 while the pull request is open, later runs commit newer releases on top of

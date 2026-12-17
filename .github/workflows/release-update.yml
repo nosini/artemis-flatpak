@@ -1,0 +1,58 @@
+name: Release update
+
+# Tags the merge of each pull request from the update workflow and starts the
+# publishing build of the tag. A merge made by a person runs this through its
+# push to main. Merges made with GITHUB_TOKEN start no workflows, so
+# update.yml dispatches this one after merging with AUTO_MERGE_UPDATES.
+on:
+  push:
+    branches: [main]
+    # Updates change the manifest, generated modules or metainfo.
+    paths: ['*.yml', '*.json', '*.metainfo.xml']
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of the merged update pull request to release
+        type: number
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-update
+
+env:
+  APP_ID: eu.nosini.Artemis
+
+jobs:
+  release:
+    # Publication must be set up; RELEASE_UPDATES=false leaves tagging to
+    # people.
+    if: >-
+      github.repository != 'nosini/flatpak-template' &&
+      vars.PUBLISH_FLATPAK == 'true' && vars.RELEASE_UPDATES != 'false'
+    runs-on: ubuntu-24.04
+    permissions:
+      # Push the tag and start its build.
+      contents: write
+      actions: write
+      pull-requests: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The whole history, so the merge commit is present even when main
+          # has moved on.
+          fetch-depth: 0
+
+      - name: Tag the update and start its publishing build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          PR: ${{ inputs.pr }}
+          COMMIT: ${{ github.event_name == 'push' && github.sha || '' }}
+        run: bash scripts/release-update.sh

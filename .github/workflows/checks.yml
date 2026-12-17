@@ -57,6 +57,9 @@ jobs:
       - name: Test the update script
         run: bash scripts/tests/test-update-upstream.sh
 
+      - name: Test the update release script
+        run: bash scripts/tests/test-release-update.sh
+
       - name: Test the .NET dependency generator
         run: bash scripts/tests/test-generate-dotnet-deps.sh
 
